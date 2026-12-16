@@ -465,7 +465,33 @@
             border-bottom-color: var(--sp-obsidian);
         }
 
+        /* Mobile Drawer Backdrop & Bottom Bar */
+        .sp-mobile-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(17, 24, 39, 0.45);
+            backdrop-filter: blur(2px);
+            z-index: 55;
+        }
+        .sp-mobile-backdrop.open { display: block; }
+        .sp-sidebar-close {
+            display: none;
+            background: rgba(255,255,255,0.75);
+            border: 1px solid var(--sp-border);
+            border-radius: 8px;
+            width: 30px;
+            height: 30px;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-size: 1rem;
+            color: var(--sp-text);
+        }
+        .sp-mobile-bottom-nav { display: none; }
+
         @media (max-width: 900px) {
+            html, body { overflow-x: hidden; }
             .sp-workspace { padding: 0; gap: 0; }
             .sp-dock-col { display: none; }
             .sp-window { border-radius: 0; border: none; min-height: 100vh; }
@@ -473,18 +499,61 @@
                 display: none;
                 position: fixed;
                 top: 0; left: 0; bottom: 0;
+                width: 280px;
+                max-width: 84vw;
                 z-index: 60;
-                box-shadow: 10px 0 30px rgba(0,0,0,0.2);
+                overflow-y: auto;
+                box-shadow: 10px 0 30px rgba(0,0,0,0.22);
             }
             .sp-sidebar.open { display: flex; }
-            .sp-mobile-toggle { display: inline-flex; align-items: center; }
-            .sp-topbar { padding: 14px 16px 8px; }
-            .p-6 { padding: 12px 16px 24px; }
+            .sp-sidebar-close { display: inline-flex; }
+            .sp-mobile-toggle { display: inline-flex; align-items: center; justify-content: center; }
+            .sp-topbar { padding: 12px 16px 8px; flex-wrap: wrap; gap: 10px; }
+            .sp-page-title { font-size: 1.2rem; }
+            .sp-page-subtitle { font-size: 0.74rem; }
+            .p-6 { padding: 12px 14px 86px; }
+            .sp-card { padding: 15px; border-radius: 14px; overflow-x: auto; }
             .grid-2, .grid-4 { grid-template-columns: 1fr; }
+            .stat-card .number { font-size: 1.95rem; }
+            .sp-tabs { overflow-x: auto; white-space: nowrap; -webkit-overflow-scrolling: touch; gap: 14px; }
+            table { display: block; width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; white-space: nowrap; }
+
+            .sp-mobile-bottom-nav {
+                display: flex;
+                position: fixed;
+                left: 10px; right: 10px; bottom: 10px;
+                z-index: 50;
+                background: rgba(27, 28, 31, 0.95);
+                backdrop-filter: blur(12px);
+                border-radius: 18px;
+                padding: 6px 8px;
+                justify-content: space-around;
+                align-items: center;
+                box-shadow: 0 12px 28px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255,255,255,0.12);
+            }
+            .sp-mb-item {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 2px;
+                color: #9CA3AF;
+                text-decoration: none;
+                font-size: 0.65rem;
+                font-weight: 500;
+                padding: 5px 10px;
+                border-radius: 12px;
+                border: none;
+                background: transparent;
+                cursor: pointer;
+            }
+            .sp-mb-item.active {
+                color: #FFFFFF;
+                background: rgba(255, 255, 255, 0.14);
+            }
         }
 
         @media print {
-            .sp-dock-col, .sp-sidebar, .sp-topbar, .no-print { display: none !important; }
+            .sp-dock-col, .sp-sidebar, .sp-mobile-backdrop, .sp-mobile-bottom-nav, .sp-topbar, .no-print { display: none !important; }
             body, .sp-workspace, .sp-window, .sp-main { background: #fff !important; padding: 0 !important; margin: 0 !important; box-shadow: none !important; border: none !important; }
             .sp-card { box-shadow: none; border: 1px solid #e5e7eb; background: #fff; }
         }
@@ -564,11 +633,15 @@
     {{-- MAIN FROSTED APP WINDOW --}}
     <div class="sp-window">
         @auth
+        <div class="sp-mobile-backdrop no-print" id="sp-mobile-backdrop" onclick="toggleMobileSidebar(false)"></div>
         <nav class="sp-sidebar no-print" id="sp-sidebar">
-            <div class="sp-traffic-lights">
-                <span class="sp-dot sp-dot-r"></span>
-                <span class="sp-dot sp-dot-y"></span>
-                <span class="sp-dot sp-dot-g"></span>
+            <div style="display:flex;align-items:center;justify-content:space-between;">
+                <div class="sp-traffic-lights">
+                    <span class="sp-dot sp-dot-r"></span>
+                    <span class="sp-dot sp-dot-y"></span>
+                    <span class="sp-dot sp-dot-g"></span>
+                </div>
+                <button type="button" class="sp-sidebar-close" onclick="toggleMobileSidebar(false)" aria-label="Close Menu">✕</button>
             </div>
 
             <div class="sp-user-box">
@@ -681,7 +754,7 @@
             @auth
             <header class="sp-topbar no-print">
                 <div class="flex items-center gap-2">
-                    <button type="button" class="sp-mobile-toggle" onclick="document.getElementById('sp-sidebar').classList.toggle('open')" aria-label="Menu">
+                    <button type="button" class="sp-mobile-toggle" onclick="toggleMobileSidebar(true)" aria-label="Menu">
                         ☰
                     </button>
                     <div>
@@ -719,6 +792,40 @@
         </div>
     </div>
 </div>
+
+@auth
+<nav class="sp-mobile-bottom-nav no-print" aria-label="Mobile Navigation">
+    <a href="{{ route('dashboard') }}" class="sp-mb-item {{ request()->routeIs('dashboard') ? 'active' : '' }}">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+        <span>Home</span>
+    </a>
+    <a href="{{ route('items.index') }}" class="sp-mb-item {{ request()->routeIs('items.*') ? 'active' : '' }}">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+        <span>Items</span>
+    </a>
+    <a href="{{ route('scan') }}" class="sp-mb-item {{ request()->routeIs('scan') ? 'active' : '' }}">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/></svg>
+        <span>Scan QR</span>
+    </a>
+    <a href="{{ route('borrow-requests.index') }}" class="sp-mb-item {{ request()->routeIs('borrow-requests.*') ? 'active' : '' }}">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+        <span>Requests</span>
+    </a>
+    <button type="button" class="sp-mb-item" onclick="toggleMobileSidebar(true)">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        <span>More</span>
+    </button>
+</nav>
+<script>
+function toggleMobileSidebar(open) {
+    const sb = document.getElementById('sp-sidebar');
+    const bd = document.getElementById('sp-mobile-backdrop');
+    if (!sb || !bd) return;
+    sb.classList.toggle('open', open);
+    bd.classList.toggle('open', open);
+}
+</script>
+@endauth
 
 @stack('scripts')
 </body>

@@ -14,7 +14,9 @@
         <thead>
             <tr>
                 <th>#</th>
+                @if(!auth()->user()->isMember())
                 <th>Requestor</th>
+                @endif
                 <th>Event</th>
                 <th>Event Date</th>
                 <th>Return By</th>

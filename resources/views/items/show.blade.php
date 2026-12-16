@@ -2,14 +2,14 @@
 @section('title', $item->name)
 
 @section('content')
-<div class="flex justify-between items-center mb-4">
+<div class="flex justify-between items-center mb-4" style="flex-wrap:wrap;gap:12px;">
     <div>
         <a href="{{ route('items.index') }}" class="text-sm text-gray">← Back to Registry</a>
         <h2 class="font-bold" style="font-size:1.2rem;margin-top:4px;">{{ $item->name }}</h2>
         <code style="font-size:.85rem;background:#f3f4f6;padding:2px 8px;border-radius:4px;">{{ $item->asset_code }}</code>
     </div>
     @if(auth()->user()->canManageItems())
-    <div class="flex gap-2">
+    <div class="flex gap-2" style="flex-wrap:wrap;">
         <a href="{{ route('items.edit', $item) }}" class="btn btn-secondary">✏ Edit</a>
         <a href="{{ route('transactions.create') }}?item_id={{ $item->id }}" class="btn btn-primary">📋 Record Transaction</a>
         <a href="{{ route('inspections.create', $item) }}" class="btn btn-secondary">🔍 Record Inspection</a>
