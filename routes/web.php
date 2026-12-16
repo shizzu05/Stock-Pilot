@@ -50,6 +50,8 @@ Route::middleware(['auth', 'role', 'verified'])->group(function () {
              ->middleware('role:director')->name('approve');
         Route::patch('/{borrowRequest}/decline', [BorrowRequestController::class, 'decline'])
              ->middleware('role:director')->name('decline');
+        Route::patch('/{borrowRequest}/return',  [BorrowRequestController::class, 'returnItems'])
+             ->middleware('role:director,officer,member')->name('return');
     });
 
     // ── Custody Transactions ──────────────────────────────────

@@ -45,7 +45,12 @@
                 @endif
             </div>
             <div class="text-sm text-gray" style="margin-top:2px;">Return by {{ $t->expected_return_date?->format('M d, Y') ?? '—' }}</div>
-            <a href="{{ route('items.show', $t->item) }}" class="btn btn-secondary btn-sm" style="margin-top:8px;">View Item →</a>
+            <div class="flex gap-2" style="margin-top:8px;flex-wrap:wrap;">
+                <a href="{{ route('items.show', $t->item) }}" class="btn btn-secondary btn-sm">View Item →</a>
+                @if($t->borrow_request_id)
+                    <a href="{{ route('borrow-requests.show', $t->borrow_request_id) }}" class="btn btn-primary btn-sm">Return Items →</a>
+                @endif
+            </div>
         </div>
         @empty
         <p class="text-sm text-gray">No active borrows.</p>

@@ -68,5 +68,47 @@
         </form>
     </div>
     @endif
+
+    {{-- Borrower / Staff Return Action --}}
+    @if($borrowRequest->status === 'approved' && (auth()->id() === $borrowRequest->requester_id || auth()->user()->canManageItems()))
+    <div class="sp-card">
+        <h3 class="font-bold mb-4">📦 Return Borrowed Items</h3>
+        <p class="text-sm text-gray mb-4">
+            Confirm that all items from this approved request are being returned and select their current condition.
+        </p>
+
+        <form method="POST" action="{{ route('borrow-requests.return', $borrowRequest) }}">
+            @csrf @method('PATCH')
+            <div class="form-group">
+                <label>Condition on Return *</label>
+                <select name="condition_after" required onchange="toggleReturnWarning(this.value)">
+                    <option value="good">Good</option>
+                    <option value="fair">Fair</option>
+                    <option value="damaged">Damaged</option>
+                    <option value="lost">Lost</option>
+                </select>
+            </div>
+            <div id="return-damage-alert" class="alert alert-danger" style="display:none;font-size:.82rem;">
+                ⚠️ Marking items as <strong>Damaged</strong> or <strong>Lost</strong> will automatically update item status to <strong>Under Maintenance</strong> or <strong>Lost</strong>.
+            </div>
+            <div class="form-group">
+                <label>Return Notes (optional)</label>
+                <textarea name="notes" rows="3" placeholder="Note any missing accessories, scratches, or handoff details…"></textarea>
+            </div>
+            <button type="submit" class="btn btn-primary w-full" style="justify-content:center;">
+                ✅ Return Borrowed Items
+            </button>
+        </form>
+    </div>
+    @endif
 </div>
+
+@push('scripts')
+<script>
+function toggleReturnWarning(val) {
+    const el = document.getElementById('return-damage-alert');
+    if (el) el.style.display = ['damaged', 'lost'].includes(val) ? 'block' : 'none';
+}
+</script>
+@endpush
 @endsection

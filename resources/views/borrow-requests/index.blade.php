@@ -37,7 +37,11 @@
             <td class="text-sm">{{ $req->expected_return_date->format('M d, Y') }}</td>
             <td class="text-sm">{{ $req->items->count() }} item(s)</td>
             <td><span class="badge {{ $req->statusBadgeClass() }}">{{ ucfirst($req->status) }}</span></td>
-            <td><a href="{{ route('borrow-requests.show', $req) }}" class="btn btn-secondary btn-sm">View ↗</a></td>
+            <td>
+                <a href="{{ route('borrow-requests.show', $req) }}" class="btn {{ $req->status === 'approved' && (auth()->id() === $req->requester_id || auth()->user()->canManageItems()) ? 'btn-primary' : 'btn-secondary' }} btn-sm">
+                    {{ $req->status === 'approved' && (auth()->id() === $req->requester_id || auth()->user()->canManageItems()) ? 'Return / View ↗' : 'View ↗' }}
+                </a>
+            </td>
         </tr>
         @empty
         <tr><td colspan="8" class="text-gray text-sm" style="text-align:center;padding:32px;">No borrow requests.</td></tr>

@@ -258,6 +258,76 @@ class StockPilotWorkflowTest extends TestCase
         $this->assertSame('under_maintenance', $item->status);
     }
 
+    public function test_borrower_can_return_approved_borrow_request_and_other_members_are_blocked(): void
+    {
+        Mail::fake();
+        $item = $this->createSampleItem(['quantity_total' => 2, 'quantity_available' => 2]);
+        $otherMember = User::factory()->create(['role' => 'member', 'is_active' => true]);
+
+        $this->actingAs($this->member)->post('/borrow-requests', [
+            'event_name'           => 'Esports Finals',
+            'event_date'           => today()->format('Y-m-d'),
+            'expected_return_date' => today()->addDays(2)->format('Y-m-d'),
+            'items'                => [['item_id' => $item->id, 'quantity' => 2]],
+        ]);
+        $borrowRequest = BorrowRequest::firstOrFail();
+
+        // Cannot return while still pending
+        $this->actingAs($this->member)
+             ->patch("/borrow-requests/{$borrowRequest->id}/return", ['condition_after' => 'good'])
+             ->assertStatus(422);
+
+        // Director approves
+        $this->actingAs($this->director)->patch("/borrow-requests/{$borrowRequest->id}/approve")->assertRedirect();
+
+        // Borrower sees Return button on request detail & member dashboard
+        $this->actingAs($this->member)
+             ->get("/borrow-requests/{$borrowRequest->id}")
+             ->assertOk()
+             ->assertSee('Return Borrowed Items');
+        $this->actingAs($this->member)
+             ->get('/dashboard')
+             ->assertOk()
+             ->assertSee('Return Items');
+
+        // Another member or adviser is forbidden
+        $this->actingAs($otherMember)
+             ->patch("/borrow-requests/{$borrowRequest->id}/return", ['condition_after' => 'good'])
+             ->assertForbidden();
+        $this->actingAs($this->adviser)
+             ->patch("/borrow-requests/{$borrowRequest->id}/return", ['condition_after' => 'good'])
+             ->assertForbidden();
+
+        // Requesting borrower returns items in good condition
+        $this->actingAs($this->member)
+             ->patch("/borrow-requests/{$borrowRequest->id}/return", [
+                 'condition_after' => 'good',
+                 'notes'           => 'Returned complete set',
+             ])
+             ->assertRedirect();
+
+        $borrowRequest->refresh();
+        $item->refresh();
+        $this->assertSame('returned', $borrowRequest->status);
+        $this->assertSame(2, $item->quantity_available);
+        $this->assertSame('available', $item->status);
+        $this->assertDatabaseHas('custody_transactions', [
+            'borrow_request_id' => $borrowRequest->id,
+            'transaction_type'  => 'return',
+            'recorded_by'       => $this->member->id,
+            'condition_after'   => 'good',
+        ]);
+        $this->assertSame(0, CustodyTransaction::where('borrow_request_id', $borrowRequest->id)
+            ->where('transaction_type', 'borrowing')
+            ->whereNull('actual_return_date')
+            ->count());
+        $this->assertDatabaseHas('audit_logs', [
+            'action'       => 'borrow_request.returned',
+            'auditable_id' => $borrowRequest->id,
+            'user_id'      => $this->member->id,
+        ]);
+    }
+
     public function test_condition_inspection_automatically_updates_item_status(): void
     {
         $item = $this->createSampleItem(['status' => 'available']);

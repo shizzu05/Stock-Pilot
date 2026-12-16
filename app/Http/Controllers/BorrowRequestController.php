@@ -108,6 +108,7 @@ class BorrowRequestController extends Controller
 
     public function show(BorrowRequest $borrowRequest)
     {
+        abort_if(auth()->user()->isMember() && $borrowRequest->requester_id !== auth()->id(), 403);
         $borrowRequest->load(['requester', 'reviewer', 'items.item']);
         return view('borrow-requests.show', ['borrowRequest' => $borrowRequest]);
     }
@@ -178,5 +179,98 @@ class BorrowRequestController extends Controller
             ['status' => 'pending'], ['status' => 'declined']);
 
         return back()->with('success', 'Request declined.');
+    }
+
+    public function returnItems(Request $request, BorrowRequest $borrowRequest)
+    {
+        $user = auth()->user();
+        $isBorrower = $borrowRequest->requester_id === $user->id;
+        abort_unless($isBorrower || $user->canManageItems(), 403, 'You do not have permission to return these items.');
+        abort_unless($borrowRequest->status === 'approved', 422, 'Only approved borrow requests can be returned.');
+
+        $data = $request->validate([
+            'condition_after' => 'required|in:good,fair,damaged,lost',
+            'notes'           => 'nullable|string|max:1000',
+        ]);
+
+        DB::transaction(function () use ($borrowRequest, $data, $user) {
+            $openBorrows = CustodyTransaction::where('borrow_request_id', $borrowRequest->id)
+                ->where('transaction_type', 'borrowing')
+                ->whereNull('actual_return_date')
+                ->get();
+
+            if ($openBorrows->isNotEmpty()) {
+                foreach ($openBorrows as $openTx) {
+                    $item = Item::lockForUpdate()->findOrFail($openTx->item_id);
+                    $openTx->update(['actual_return_date' => today()]);
+
+                    CustodyTransaction::create([
+                        'item_id'            => $item->id,
+                        'transaction_type'   => 'return',
+                        'quantity'           => $openTx->quantity,
+                        'from_user_id'       => $borrowRequest->requester_id,
+                        'recorded_by'        => $user->id,
+                        'transaction_date'   => today(),
+                        'actual_return_date' => today(),
+                        'condition_before'   => $openTx->condition_before,
+                        'condition_after'    => $data['condition_after'],
+                        'notes'              => $data['notes'] ?? 'Returned via Borrow Request',
+                        'borrow_request_id'  => $borrowRequest->id,
+                    ]);
+
+                    $this->restoreItemOnReturn($item, $openTx->quantity, $data['condition_after']);
+                }
+            } else {
+                foreach ($borrowRequest->items as $line) {
+                    $item = Item::lockForUpdate()->findOrFail($line->item_id);
+                    $qty = $line->quantity_approved ?? $line->quantity_requested;
+
+                    CustodyTransaction::create([
+                        'item_id'            => $item->id,
+                        'transaction_type'   => 'return',
+                        'quantity'           => $qty,
+                        'from_user_id'       => $borrowRequest->requester_id,
+                        'recorded_by'        => $user->id,
+                        'transaction_date'   => today(),
+                        'actual_return_date' => today(),
+                        'condition_after'    => $data['condition_after'],
+                        'notes'              => $data['notes'] ?? 'Returned via Borrow Request',
+                        'borrow_request_id'  => $borrowRequest->id,
+                    ]);
+
+                    $this->restoreItemOnReturn($item, $qty, $data['condition_after']);
+                }
+            }
+
+            $borrowRequest->update(['status' => 'returned']);
+
+            AuditLog::record('borrow_request.returned', $borrowRequest,
+                ['status' => 'approved'],
+                ['status' => 'returned', 'condition_after' => $data['condition_after']]
+            );
+        });
+
+        $suffix = in_array($data['condition_after'], ['damaged', 'lost'])
+            ? ' Item status updated automatically for inspection/review.'
+            : '';
+
+        return back()->with('success', 'Borrowed items marked as returned!' . $suffix);
+    }
+
+    private function restoreItemOnReturn(Item $item, int $qty, string $conditionAfter): void
+    {
+        $newAvail = min($item->quantity_total, $item->quantity_available + $qty);
+
+        $newStatus = match ($conditionAfter) {
+            'damaged' => 'under_maintenance',
+            'lost'    => 'lost',
+            default   => ($newAvail > 0 ? 'available' : 'borrowed'),
+        };
+
+        $updates = ['quantity_available' => $newAvail, 'status' => $newStatus];
+        if ($newAvail >= $item->quantity_total) {
+            $updates['custodian_id'] = null;
+        }
+        $item->update($updates);
     }
 }
