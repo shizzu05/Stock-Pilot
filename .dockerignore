@@ -1,0 +1,12 @@
+# .dockerignore
+.env
+.env.backup
+.env.production
+.git
+.github
+database/*.sqlite*
+node_modules
+storage/logs/*.log
+storage/app/public/qrcodes
+tests
+vendor
